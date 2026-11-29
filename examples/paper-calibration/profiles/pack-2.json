@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "name": "ZINK 2026-11 #2",
+  "color": {
+    "shadows": [
+      0,
+      0,
+      0
+    ],
+    "midtones": [
+      32,
+      -22,
+      0
+    ],
+    "highlights": [
+      32,
+      -16,
+      0
+    ]
+  },
+  "saturation": 100,
+  "bw_cell": "A1"
+}

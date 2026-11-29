@@ -98,6 +98,21 @@ class ProfileTests(unittest.TestCase):
             self.cli("profile", "pick", "Test", chart, "B3")
         self.assertEqual(packs.selected("Test")["saturation"], 88)
 
+    def test_published_chart_picks_reproduce_exported_profiles(self):
+        sample = Path(__file__).parent / "examples" / "paper-calibration"
+        runs = {
+            "pack-1": [("midtones-step6", "C3")],
+            "pack-2": [("midtones-step6", "A3"), ("midtones-step16", "A3"), ("highlights-step16", "A3")],
+        }
+        for pack, picks in runs.items():
+            with self.subTest(pack=pack):
+                expected = json.loads((sample / "profiles" / f"{pack}.json").read_text())
+                name = expected["name"]
+                self.cli("profile", "create", name)
+                for chart, cell in picks:
+                    self.cli("profile", "pick", name, sample / "charts" / f"{pack}-{chart}.jpg", cell)
+                self.assertEqual(json.loads(self.cli("profile", "show", name)), expected)
+
     @unittest.skipUnless(sys.platform == "darwin", "requires native rendering")
     def test_chart_centers_match_candidate_and_bw_sheet_is_printable(self):
         self.cli("profile", "create", "Check")

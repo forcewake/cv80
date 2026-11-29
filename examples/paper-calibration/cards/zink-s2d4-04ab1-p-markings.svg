@@ -1,0 +1,42 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="76.2mm" height="50.8mm" viewBox="0 0 76.2 50.8">
+  <title>S2D4-04AB1-P — optical markings from the supplied Polaroid ZINK card</title>
+  <desc>Nominal 3 × 2 inch schematic. Includes both measured bar rows and approximate corner fiducials. The background is illustrative. Huawei CV80 acceptance is unverified.</desc>
+  <rect x="0.0000" y="0.0000" width="76.2000" height="50.8000" fill="#22a5b5" />
+  <rect x="49.2000" y="0.0000" width="27.0000" height="8.5000" fill="#242826" />
+  <rect x="0.0000" y="42.0000" width="26.1000" height="8.8000" fill="#242826" />
+  <g id="top">
+    <rect x="12.5149" y="9.2200" width="2.0212" height="8.6000" fill="#242826" />
+    <rect x="15.5467" y="9.2200" width="2.0212" height="8.6000" fill="#242826" />
+    <rect x="18.5784" y="9.2200" width="1.5159" height="8.6000" fill="#242826" />
+    <rect x="21.1049" y="9.2200" width="1.0106" height="8.6000" fill="#242826" />
+    <rect x="25.6526" y="9.2200" width="4.0424" height="8.6000" fill="#242826" />
+    <rect x="30.7055" y="9.2200" width="2.0212" height="8.6000" fill="#242826" />
+    <rect x="34.2426" y="9.2200" width="3.0318" height="8.6000" fill="#242826" />
+    <rect x="39.8008" y="9.2200" width="2.0212" height="8.6000" fill="#242826" />
+    <rect x="43.3379" y="9.2200" width="2.5265" height="8.6000" fill="#242826" />
+    <rect x="46.8750" y="9.2200" width="1.5159" height="8.6000" fill="#242826" />
+    <rect x="49.9067" y="9.2200" width="1.0106" height="8.6000" fill="#242826" />
+    <rect x="53.9491" y="9.2200" width="3.0318" height="8.6000" fill="#242826" />
+    <rect x="57.9914" y="9.2200" width="1.0106" height="8.6000" fill="#242826" />
+    <rect x="61.5285" y="9.2200" width="1.5159" height="8.6000" fill="#242826" />
+  </g>
+  <g id="bottom">
+    <rect x="12.3868" y="32.5300" width="1.5159" height="8.6000" fill="#242826" />
+    <rect x="16.4291" y="32.5300" width="1.0106" height="8.6000" fill="#242826" />
+    <rect x="18.4503" y="32.5300" width="3.0318" height="8.6000" fill="#242826" />
+    <rect x="24.5138" y="32.5300" width="1.0106" height="8.6000" fill="#242826" />
+    <rect x="27.0403" y="32.5300" width="1.5159" height="8.6000" fill="#242826" />
+    <rect x="29.5668" y="32.5300" width="2.5265" height="8.6000" fill="#242826" />
+    <rect x="33.6092" y="32.5300" width="2.0212" height="8.6000" fill="#242826" />
+    <rect x="38.1568" y="32.5300" width="3.0318" height="8.6000" fill="#242826" />
+    <rect x="42.7045" y="32.5300" width="2.0212" height="8.6000" fill="#242826" />
+    <rect x="45.7362" y="32.5300" width="4.0424" height="8.6000" fill="#242826" />
+    <rect x="53.3157" y="32.5300" width="1.0106" height="8.6000" fill="#242826" />
+    <rect x="55.3368" y="32.5300" width="1.5159" height="8.6000" fill="#242826" />
+    <rect x="57.8633" y="32.5300" width="2.0212" height="8.6000" fill="#242826" />
+    <rect x="60.8951" y="32.5300" width="2.0212" height="8.6000" fill="#242826" />
+  </g>
+  <text x="38.1" y="23.4" font-size="2.35" font-family="sans-serif" text-anchor="middle" fill="#172627">S2D4-04AB1-P</text>
+  <text x="38.1" y="26.7" font-size="1.28" font-family="sans-serif" text-anchor="middle" fill="#172627">Reconstructed Polaroid ZINK markings</text>
+</svg>

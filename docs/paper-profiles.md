@@ -2,6 +2,8 @@
 
 A pack profile records the adjustments you prefer for one printer and batch of ZINK paper. Use the blue calibration card supplied with the pack first. Compare the printed cells under consistent, diffuse light. The numbers on the preview identify what to pick after you see the paper.
 
+For a worked example, replay the recorded cell choices from the original JPEGs and compare your resulting JSON with the exported profiles. The accompanying scans show how separate corrections affected midtones and highlights on the same portrait. [Two-pack calibration run](../examples/paper-calibration/README.md)
+
 ## Print a chart and save your pick
 
 From the Mac project folder, create a pack once. Choose a chart for the part of the picture you want to improve. The example starts with shadows.

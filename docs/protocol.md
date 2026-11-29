@@ -34,3 +34,9 @@ The `06/03` observation came from consecutive upload sessions with both transfer
 On MCU `00.73.00`, `status --details` also requests `06/02` (signed byte, temperature in °C), `06/04` (unsigned 32-bit little-endian lifetime sheet count) and `06/05` (a signed paper-type code). The paper-type code carries no pack identity or remaining-sheet count. On other MCU versions the client returns null for these fields and explains why in `unavailable`. The basic battery value is a device level. [Status implementation](../cv80_protocol.py)
 
 The Mac writes a local receipt before connection and records the submitting stage before writing `04/00`. If the process exits or the connection drops after submission, the receipt can have the outcome `unknown`. Inspect the physical result before another submission. With `print --measure`, a confirmed print triggers one extra read of the available telemetry. The print outcome stays confirmed if this optional read fails. [Receipt implementation](../cv80_jobs.py)
+
+## Blue card and paper feed on MCU 00.73.00
+
+Two jobs returned `EE/01` with result −24 (invalid paper) when only a blue card came out. In a separate cleaning pass with only the original Huawei card loaded, the operator saw the card exit completely. The print job then returned −25 (paper feed error), the next status read returned −20 (out of paper), and the sheet counter stayed at 219. The observed exchange used the ordinary print path. The physical observation confirmed the card's exit. A negative result alone cannot establish which sheet moved.
+
+During the same run, several RFCOMM open timeouts occurred before upload or submission. Closing the Mac's connection to that printer and reconnecting allowed a later job to complete. Check the receipt stage and physical output before retrying any interrupted submission. [Print observations and counters](../examples/paper-calibration/observations.md)

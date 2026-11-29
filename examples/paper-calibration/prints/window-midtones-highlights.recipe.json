@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sha256": "2d998129314dab7eda6c2ae996c8f5d6c3248b18e3f9a5d51310683dce343bed",
+  "preset": "photo",
+  "profile": {
+    "version": 1,
+    "name": "ZINK 2026-11 #2",
+    "color": {
+      "shadows": [
+        0,
+        0,
+        0
+      ],
+      "midtones": [
+        32,
+        -22,
+        0
+      ],
+      "highlights": [
+        32,
+        -16,
+        0
+      ]
+    },
+    "saturation": 100,
+    "bw_cell": "A1"
+  },
+  "layout": "photo"
+}

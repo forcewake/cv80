@@ -1,0 +1,16 @@
+paper_loaded,printed_count_after,temperature_after_c,paper_type_code,recorded_preset,input_in_repo,jpeg_sha256
+ZINK 2026-11,,,,prepared,charts/pack-1-midtones-step6.jpg,047b7fb22e72f621bdeb17a737fea9467e01a3b0a589867d021ba269c2f42a91
+ZINK 2026-11 #2,213,38,0,prepared,charts/pack-2-midtones-step6.jpg,4b5c227dc06d3461d7f5d1fe4a810c0c7eb6ec70b5d9fab6e6f5be5854ee4290
+ZINK 2026-11 #2,214,38,0,prepared,charts/pack-2-midtones-step6.jpg,4b5c227dc06d3461d7f5d1fe4a810c0c7eb6ec70b5d9fab6e6f5be5854ee4290
+ZINK 2026-11 #2,215,39,0,prepared,charts/pack-2-midtones-step10.jpg,6182f2176e5bd77d47eb23d0de84ee01cbbf18bba022ee42e37f474581ea36b8
+Huawei,216,40,0,standard,../test-card.png,9e70ef5a8e2d02accd5e19b84d98a637c9bc534811cbb26fd9da9f50b80cb5f2
+Huawei,217,38,1,prepared,charts/pack-2-midtones-step6.jpg,4b5c227dc06d3461d7f5d1fe4a810c0c7eb6ec70b5d9fab6e6f5be5854ee4290
+Huawei,218,40,0,prepared,charts/pack-2-midtones-step6.jpg,4b5c227dc06d3461d7f5d1fe4a810c0c7eb6ec70b5d9fab6e6f5be5854ee4290
+Huawei,219,44,0,prepared,prints/potter-source.jpg,a29c917e1be27e17d5825fb9764a4156e3db3fbbb620ebbf550c0dd1a38ae600
+Huawei,220,39,0,prepared,charts/neutral-gray-128.jpg,d3924f975c2d0f1f09074942b633ce17e3b6841cb6e1f30d3d2f868066bbbec9
+ZINK 2026-11 #2,221,44,0,prepared,charts/neutral-gray-128.jpg,d3924f975c2d0f1f09074942b633ce17e3b6841cb6e1f30d3d2f868066bbbec9
+ZINK 2026-11 #2,222,46,0,prepared,charts/pack-2-midtones-step16.jpg,a8d7bcf1fa52d59e768dc9aabfe1ae993e128cb70f2371b95119194335df10f0
+ZINK 2026-11 #2,223,45,0,photo,prints/window-midtones.jpg,9428d36402ad7d0c30dbe4b5fd23393b68d4d9db6073d658c9b9f388464c499e
+ZINK 2026-11 #2,224,45,0,prepared,charts/pack-2-highlights-step16.jpg,e6f75bd5df238c8c8a3723336dd335abc77d5c61cd09dcefad2837e7a0850649
+ZINK 2026-11 #2,225,46,0,photo,prints/window-midtones-highlights.jpg,2d998129314dab7eda6c2ae996c8f5d6c3248b18e3f9a5d51310683dce343bed
+ZINK 2026-11 #2,226,48,1,bw,prints/potter-bw.jpg,61b2f7e3f2282c25e8e0863da3aabf55df80df7df0f294e9da7ae5aeaaf10e6d

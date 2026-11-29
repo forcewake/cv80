@@ -18,6 +18,8 @@ Run `./cv80 --help` in the checkout to discover the commands. Python callers can
 
 For a requested print, use the selected device's address and wait for the command to exit. Keep stderr separate from stdout when reading JSON. A nonzero exit reporting unknown completion can mean that the sheet already printed. Check the physical outcome before retrying. Redact Bluetooth addresses when sharing logs.
 
+The [paper calibration example](examples/paper-calibration/README.md) includes original chart JPEGs for `profile pick`, portable profiles for `profile import`, and scans for visual comparison. Replay the example in a temporary `CV80_PROFILE_DIR`. A chart cell is relative to that chart's embedded starting profile. Read the matching recipe to identify the settings baked into a prepared photo.
+
 ## Changing the code
 
 - `cv80` owns the CLI, build cache, per-device lock and helper processes. The `prepare` and `print` commands share the same image pipeline. Keep the resulting JPEG identical for the same input and preset. The `print --prepared` path preserves the supplied JPEG bytes.

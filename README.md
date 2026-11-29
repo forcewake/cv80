@@ -81,6 +81,8 @@ If a pack prints gray shadows blue or colours too vividly, make a profile for it
 
 You can calibrate shadows, midtones, highlights, colour saturation and black-and-white printing. The active pack applies to future previews and direct prints. Use `--profile none` for a single job, or `./cv80 profile use none` to clear the active selection. [Guide to charts, manual adjustments and sharing profiles](docs/paper-profiles.md) · [Reference images](examples/README.md)
 
+See how the same CV80 printed two packs of 2 × 3 inch paper. On the second pack, correcting midtones reduced a green cast on skin. A separate highlight adjustment brought a backlit curtain closer to gray. The example includes the exact printable charts, both importable profiles, scans of the blue Smart Sheets and the portrait before and after the highlight adjustment. [Paper calibration example](examples/paper-calibration/README.md)
+
 ## Print history and measurements
 
 Use `--recipe` with `prepare` or `sheet` to save the JPEG’s SHA-256, preset, layout and paper-profile snapshot. Supply the matching JSON when printing the prepared JPEG so its receipt includes the paper pack’s name and settings. With `--measure`, the Mac requests additional device readings after the printer confirms completion.
@@ -100,6 +102,7 @@ Use `--recipe` with `prepare` or `sheet` to save the JPEG’s SHA-256, preset, l
 - **Several printers or a renamed printer?** Get its Bluetooth address from `./cv80 devices --all`. Pass that address to `status` or `print` with `--address`.
 - **Print interrupted?** The message `CV80 reported that printing finished` appears when the printer confirms the job. If the connection drops before confirmation, check whether a sheet came out before sending it again.
 - **Colour changes between sheets?** Use the calibration card supplied with each new pack. If colours shift during a run, let the printer cool before the next sheet. [Huawei paper guide](https://consumer.huawei.com/cn/support/content/zh-cn00749431/) · [Print quality guidance](https://consumer.huawei.com/cn/support/content/zh-cn00749440/)
+- **Lines across a print?** Compare the physical sheet with the prepared JPEG. A uniform RGB 128 target makes it easy to see both a tint and repeating lines. Record the stock, line direction and any temperature reading when comparing prints. [Gray target](examples/paper-calibration/charts/neutral-gray-128.jpg) · [Physical results](examples/paper-calibration/observations.md)
 
 ## Compatibility and development
 

@@ -41,6 +41,8 @@ Transfer the JSON file to the phone. Tap **Paper pack · None** (or the current 
 
 Version 1 profiles contain a name, three signed RGB offsets for each of the shadows, midtones and highlights, and a B&W cell from A1 through C3. Optional color saturation is 60–140%, with a default of 100%. The app stores imported packs in private app storage. The B&W correction follows the calibration sheet’s midtone and highlight curves. [Calibration sheet and interpretation](../examples/README.md)
 
+To try a profile from the physical print tests, copy the [pack 2 JSON](../examples/paper-calibration/profiles/pack-2.json) to the phone and choose **Paper pack → Import JSON**. Use **Prepare color photo** or **Prepare B&W photo** for a new image. To use the exact Mac-rendered calibration JPEG, choose **Send prepared unchanged**. [Charts and reference prints](../examples/paper-calibration/README.md)
+
 ## Connection and recovery
 
 The printer must appear in the phone’s list of paired devices. If it is missing, use **Bluetooth settings** from the picker to pair it, then choose it again. Grant Nearby devices in system app permissions if access was previously denied. Battery level 0 or 1 blocks a print. Check the cover, paper and temperature if the printer returns an error. [Android Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions)

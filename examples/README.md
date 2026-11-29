@@ -1,6 +1,8 @@
 # Print samples
 
-Both sample files are included under the project's [MIT license](../LICENSE).
+The test card and Amsterdam B&W target below are included under the project's [MIT license](../LICENSE).
+
+For a full paper-pack example, start with the two exported profiles, printable charts, blue card references and scans. You can replay the saved picks offline or compare the finished portrait and B&W prints. [November calibration run](paper-calibration/README.md) · [По-русски](paper-calibration/README.ru.md)
 
 The [test card](test-card.png) contains six colour bars, nine gray levels, and line pairs drawn with 2, 4 and 8 pixel stripes. Use the `standard` preset to keep its input tones. From the project root, preview the prepared JPEG before connecting a printer.
 
