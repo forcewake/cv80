@@ -3,6 +3,7 @@
 
 import argparse
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -17,6 +18,8 @@ import tempfile
 import time
 
 import cv80_protocol
+import cv80_profiles as profiles
+from cv80_jobs import JournalError, STAGES, read_history, record_job
 
 
 ROOT = Path(__file__).resolve().parent
@@ -133,7 +136,6 @@ class PipeTransport:
 @contextlib.contextmanager
 def session(address):
     tool = native_tool("platform/macos/spp.swift")
-    import fcntl  # Only available on Unix, and only used by the macOS transport.
 
     lock = BUILD / ("printer-" + address.replace(":", "") + ".lock")
     with lock.open("a") as handle:
@@ -174,18 +176,127 @@ def session(address):
             process.stderr.close()
 
 
-def prepare(source, destination, preset="photo"):
-    if not source.is_file():
-        raise CLIError("Input image is missing or is not a regular file: " + str(source))
-    if destination.exists() and source.samefile(destination):
-        raise CLIError("Choose a different output path to keep the source image.")
+def validate_paths(sources, destination):
+    for source in sources:
+        if not source.is_file():
+            raise CLIError("Input image is missing or is not a regular file: " + str(source))
+        if destination.exists() and source.samefile(destination):
+            raise CLIError("Choose a different output path to keep the source image.")
     if destination.is_symlink() or (destination.exists() and not destination.is_file()):
         raise CLIError("Choose a regular file as the output path: " + str(destination))
     if not destination.parent.is_dir():
         raise CLIError("Output directory does not exist: " + str(destination.parent))
+
+
+def image_tool(arguments, pack, fit, focus):
     tool = native_tool("platform/image/prepare.swift")
-    if subprocess.run([tool, source, destination, preset], timeout=90).returncode:
-        raise CLIError("Could not prepare the photo.")
+    with tempfile.TemporaryDirectory(prefix="cv80-render-") as temp:
+        args = [tool, *arguments]
+        if pack is not None:
+            path = Path(temp) / "profile.json"
+            path.write_bytes(profiles.encoded(pack))
+            args.extend(["--profile", path])
+        if fit:
+            args.extend(["--fit", fit])
+        if focus is not None:
+            args.extend(["--focus", focus])
+        if subprocess.run(args, timeout=90).returncode:
+            raise CLIError("Could not prepare the photo.")
+
+
+def prepare(source, destination, preset="photo", *, pack=None, fit=None, focus=None):
+    validate_paths([source], destination)
+    image_tool([source.absolute(), destination.absolute(), preset], pack, fit, focus)
+
+
+@contextlib.contextmanager
+def render_destination(output, recipe_path, sources, *, preset, pack, layout):
+    """Stage a JPEG and its matching recipe together when the caller requested both."""
+    validate_paths(sources, output)
+    if recipe_path is None:
+        yield output
+        return
+    validate_paths(sources, recipe_path)
+    if (recipe_path.resolve() == output.resolve() or
+            (recipe_path.exists() and output.exists() and recipe_path.samefile(output))):
+        raise CLIError("The JPEG and its JSON recipe need different output files.")
+
+    with tempfile.TemporaryDirectory(dir=output.parent) as image_dir, \
+            tempfile.TemporaryDirectory(dir=recipe_path.parent) as recipe_dir:
+        jpeg = Path(image_dir) / "preview.jpg"
+        yield jpeg
+        recipe = {
+            "version": 1,
+            "sha256": hashlib.sha256(jpeg.read_bytes()).hexdigest(),
+            "preset": preset,
+            "profile": pack,
+            "layout": layout,
+        }
+        metadata = Path(recipe_dir) / "recipe.json"
+        metadata.write_bytes(profiles.encoded(recipe))
+        metadata.chmod(0o600)
+        # Concurrent renders targeting the same pair must publish in the same order.
+        # Readers holding an older JPEG still check it against the recipe's digest.
+        directory = os.open(output.parent, os.O_RDONLY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX)
+            os.replace(jpeg, output)
+            os.replace(metadata, recipe_path)
+        finally:
+            os.close(directory)
+
+
+def prepared_settings(path, jpeg):
+    if path is None:
+        return "prepared", None
+    recipe = profiles.read_json(path)
+    if (not isinstance(recipe, dict) or recipe.get("version") != 1 or
+            recipe.get("preset") not in ("photo", "standard", "bw", "compare") or
+            recipe.get("sha256") != hashlib.sha256(jpeg).hexdigest()):
+        raise CLIError("Recipe does not match this prepared JPEG.")
+    pack = recipe.get("profile")
+    return recipe["preset"], profiles.validate(pack) if pack is not None else None
+
+
+def sheet(args):
+    needed = {"diptych": 2, "qr": 1, "qr-test": 0}[args.layout]
+    if len(args.images) != needed:
+        raise CLIError(f"{args.layout} requires {needed} input images after the output file.")
+    if args.layout in ("qr", "qr-test") and not args.url:
+        raise CLIError("Supply the web address with --url.")
+    if args.layout == "diptych" and args.url:
+        raise CLIError("--url is for QR cards and QR size tests.")
+    sizing_proof = args.layout == "qr-test"
+    if sizing_proof and any(value is not None for value in (args.preset, args.profile, args.fit, args.focus, args.caption)):
+        raise CLIError("QR sizing tests accept only the output file and --url.")
+    preset = "standard" if sizing_proof else args.preset or "photo"
+    pack = None if sizing_proof else profiles.selected(args.profile)
+    with render_destination(args.output, args.recipe, args.images, preset=preset, pack=pack, layout=args.layout) as output:
+        argv = ["--sheet", args.layout, output, *args.images]
+        if not sizing_proof:
+            argv.extend(["--preset", preset])
+        if args.url:
+            argv.extend(["--url", args.url])
+        if args.caption:
+            argv.extend(["--caption", args.caption])
+        image_tool(argv, pack, args.fit, args.focus)
+
+
+def render_chart(spec):
+    if spec["zone"] == "bw":
+        source = ROOT / "examples/bw-calibration.jpg"
+        pack = dict(spec["base"], saturation=100)
+        if not any(any(offsets) for offsets in pack["color"].values()):
+            return source.read_bytes()
+        with tempfile.TemporaryDirectory(prefix="cv80-bw-chart-") as temp:
+            target = Path(temp) / "chart.jpg"
+            prepare(source, target, "standard", pack=pack)
+            return target.read_bytes()
+    result = subprocess.run([native_tool("platform/calibration/chart.swift")], input=profiles.encoded(spec),
+                            stdout=subprocess.PIPE, check=False, timeout=60)
+    if result.returncode or not result.stdout.startswith(b"\xff\xd8"):
+        raise CLIError("Could not render the color chart.")
+    return result.stdout
 
 
 def read_prepared(source):
@@ -202,6 +313,42 @@ def read_prepared(source):
     return jpeg
 
 
+def add_render_options(cmd, presets=None):
+    if presets:
+        cmd.add_argument("--preset", choices=presets, help="image processing preset (default: photo)")
+    cmd.add_argument("--profile", metavar="PACK", help="paper pack name; 'none' bypasses the active pack")
+    cmd.add_argument("--fit", choices=("fill", "contain"), help="fill the frame or preserve the full image on white")
+    cmd.add_argument("--focus", metavar="X,Y", help="crop position from 0,0 (top left) to 1,1 (bottom right)")
+    cmd.add_argument("--recipe", type=Path, help="save a JSON recipe, or read it when printing with --prepared")
+
+
+def submit_print(args, parser):
+    if args.prepared:
+        if any(value is not None for value in (args.fit, args.focus, args.profile)):
+            parser.error("--prepared sends exact bytes. Choose --profile, --fit and --focus when preparing.")
+        jpeg = read_prepared(args.image)
+        preset, pack = prepared_settings(args.recipe, jpeg)
+    else:
+        if args.recipe:
+            parser.error("Use --recipe with 'prepare', 'sheet', or 'print --prepared'.")
+        preset = args.preset or "photo"
+        pack = profiles.selected(args.profile)
+        with tempfile.TemporaryDirectory(prefix="cv80-job-") as temp:
+            output = Path(temp) / "photo.jpg"
+            prepare(args.image, output, preset, pack=pack, fit=args.fit, focus=args.focus)
+            jpeg = output.read_bytes()
+
+    with record_job(jpeg, preset=preset, profile=pack["name"] if pack else None, profile_settings=pack) as job:
+        with session(select_address(args.address)) as link:
+            cv80_protocol.print_photo(link, jpeg, progress=lambda msg: print(msg, file=sys.stderr), on_event=job.event)
+            if args.measure:
+                try:
+                    job.save_measurement(cv80_protocol.status(link, details=True))
+                except (OSError, EOFError, cv80_protocol.ProtocolError, JournalError) as exc:
+                    print(f"Print confirmed. Optional measurement unavailable: {exc}", file=sys.stderr)
+    print("CV80 reported that printing finished.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -209,42 +356,70 @@ def main():
     devices.add_argument("--scan", action="store_true", help="also discover nearby printers")
     devices.add_argument("--refresh", action="store_true", help="refresh Bluetooth services for paired printers")
     devices.add_argument("--all", action="store_true", help="include other device names (e.g. a renamed printer)")
-    preview = sub.add_parser("prepare", help="preview the JPEG that would be sent, without using Bluetooth")
+    preview = sub.add_parser("prepare", help="prepare a preview JPEG without Bluetooth")
     preview.add_argument("image", type=Path)
     preview.add_argument("output", type=Path)
-    status = sub.add_parser("status", help="connect and query the printer without submitting a job")
-    photo = sub.add_parser("print", help="prepare an image and print one copy")
+    presets = ("photo", "standard", "bw", "compare")
+    add_render_options(preview, presets)
+    cards = sub.add_parser("sheet", help="prepare a two-photo sheet, linked photo card, or QR size test")
+    cards.add_argument("layout", choices=("diptych", "qr", "qr-test"))
+    cards.add_argument("output", type=Path)
+    cards.add_argument("images", nargs="*", type=Path)
+    cards.add_argument("--caption")
+    cards.add_argument("--url")
+    add_render_options(cards, presets[:3])
+    profiles.add_parser(sub)
+    status = sub.add_parser("status", help="query the printer without submitting a job")
+    status.add_argument("--details", action="store_true", help="include supported firmware telemetry")
+    photo = sub.add_parser("print", help="print one copy")
     photo.add_argument("image", type=Path)
-    print_mode = photo.add_mutually_exclusive_group()
-    print_mode.add_argument("--prepared", action="store_true", help="validate and send a print-size JPEG byte-for-byte")
-    for command in (preview, print_mode):
-        command.add_argument("--preset", choices=("photo", "standard", "bw", "compare"),
-                             help="photo shadow lift and sharpening (default), standard conversion, "
-                                  "neutral black and white, or a one-sheet A/B comparison with control patches")
+    photo.add_argument("--measure", action="store_true",
+                       help="record post-print temperature and sheet count when supported")
+    mode = photo.add_mutually_exclusive_group()
+    mode.add_argument("--prepared", action="store_true", help="validate and send a print-size JPEG byte-for-byte")
+    mode.add_argument("--preset", choices=presets)
+    add_render_options(photo)
     for command in (status, photo):
         command.add_argument("--address", type=bluetooth_address, help="paired printer's Classic Bluetooth address")
+    history = sub.add_parser("history", help="show local print receipts as JSON")
+    history.add_argument("--limit", type=int, default=20)
+    history.add_argument("--outcome", choices=STAGES)
+    finder = sub.add_parser("finder", help="open the macOS preview window")
+    finder.add_argument("images", nargs="*", type=Path)
+    sub.add_parser("finder-install", help="install Preview on CV80 in Finder Quick Actions for this user")
     args = parser.parse_args()
     if args.command == "devices":
         if args.all and args.refresh:
             parser.error("--refresh requires the printer name filter. Remove --all.")
         flags = [flag for flag in ("--scan", "--refresh", "--all") if getattr(args, flag[2:])]
         print(json.dumps(list_devices(*flags), ensure_ascii=False, indent=2))
+    elif args.command == "profile":
+        print(json.dumps(profiles.run(args, render_chart), ensure_ascii=False, indent=2))
+    elif args.command == "sheet":
+        sheet(args)
     elif args.command == "prepare":
-        prepare(args.image, args.output, args.preset or "photo")
+        preset = args.preset or "photo"
+        pack = profiles.selected(args.profile)
+        with render_destination(args.output, args.recipe, [args.image], preset=preset, pack=pack, layout="photo") as out:
+            prepare(args.image, out, preset, pack=pack, fit=args.fit, focus=args.focus)
     elif args.command == "status":
         with session(select_address(args.address)) as link:
-            print(json.dumps(cv80_protocol.status(link), ensure_ascii=False, indent=2))
-    else:
-        if args.prepared:
-            jpeg = read_prepared(args.image)
-        else:
-            with tempfile.TemporaryDirectory(prefix="cv80-job-") as temp:
-                output = Path(temp) / "photo.jpg"
-                prepare(args.image, output, args.preset or "photo")
-                jpeg = output.read_bytes()
-        with session(select_address(args.address)) as link:
-            cv80_protocol.print_photo(link, jpeg, progress=lambda msg: print(msg, file=sys.stderr))
-        print("CV80 reported that printing finished.")
+            print(json.dumps(cv80_protocol.status(link, details=args.details), ensure_ascii=False, indent=2))
+    elif args.command == "history":
+        print(json.dumps(read_history(limit=args.limit, outcome=args.outcome), ensure_ascii=False, indent=2))
+    elif args.command == "finder-install":
+        from cv80_finder import install
+        if sys.platform != "darwin":
+            raise CLIError("Finder requires macOS.")
+        print(install(ROOT / "cv80"))
+    elif args.command == "finder":
+        if len(args.images) > 2:
+            raise CLIError("Choose one or two photos in Finder.")
+        helper = native_tool("platform/finder/preview.swift")
+        env = {**os.environ, "CV80_FINDER_PYTHON": sys.executable}
+        raise SystemExit(subprocess.run([helper, ROOT / "cv80", *args.images], env=env).returncode)
+    elif args.command == "print":
+        submit_print(args, parser)
 
 
 if __name__ == "__main__":
@@ -252,5 +427,6 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         sys.exit("Interrupted. Check the printer before sending the same photo again.")
-    except (CLIError, OSError, EOFError, cv80_protocol.ProtocolError, subprocess.TimeoutExpired) as exc:
+    except (CLIError, OSError, EOFError, cv80_protocol.ProtocolError, profiles.ProfileError,
+            JournalError, subprocess.TimeoutExpired) as exc:
         sys.exit(str(exc))

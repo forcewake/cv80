@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.bluetooth" android:required="true" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <application android:name=".Pocket" android:allowBackup="false" android:label="@string/app_name"
+                 android:icon="@drawable/printer" android:dataExtractionRules="@xml/data_extraction_rules"
+                 android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".PrintActivity" android:exported="true" android:launchMode="singleTask"
+                  android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -155,14 +155,42 @@ class _Session:
         return {"device": device, "print": printing, "charging": charging, "battery": self.battery()}
 
 
-def status(transport):
+def status(transport, details=False):
     """Read device state and battery level without starting a print job."""
     session = _Session(transport)
     mcu = session.identify()
-    return {**session.status(), "mcu": ".".join(f"{v:02X}" for v in mcu)}
+    result = {**session.status(), "mcu": ".".join(f"{v:02X}" for v in mcu)}
+    if not details:
+        return result
+
+    result["battery_unit"] = "level"
+    # A single-byte paper-type code identifies media; it does not count sheets.
+    fields = (("temperature_c", 2, "<b"), ("total_printed", 4, "<I"), ("paper_type_code", 5, "<b"))
+    unavailable = {}
+    stop_reason = None if mcu == (0, 0x73, 0) else "untested firmware"
+    for name, opcode, fmt in fields:
+        result[name] = None
+        if stop_reason is not None:
+            unavailable[name] = stop_reason
+            continue
+        try:
+            data = session.command(6, opcode)
+            if len(data) < struct.calcsize(fmt):
+                unavailable[name] = "short response"
+            else:
+                result[name] = struct.unpack_from(fmt, data)[0]
+        except PrinterError as exc:
+            unavailable[name] = str(exc)
+        except (ProtocolError, OSError, EOFError) as exc:
+            # A late or partial reply can no longer be matched to a new request.
+            stop_reason = "telemetry connection interrupted"
+            unavailable[name] = type(exc).__name__
+    if unavailable:
+        result["unavailable"] = unavailable
+    return result
 
 
-def print_photo(transport, jpeg, *, progress=None):
+def print_photo(transport, jpeg, *, progress=None, on_event=None):
     """Upload one prepared JPEG, verify it, print once, then await completion."""
     if not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9"):
         raise ProtocolError("Expected a complete JPEG image")
@@ -170,10 +198,13 @@ def print_photo(transport, jpeg, *, progress=None):
         raise ProtocolError("JPEG exceeds the original gallery encoder's 1.1 MiB target")
     if progress is None:
         progress = lambda message: None
+    if on_event is None:
+        on_event = lambda stage, **fields: None
 
     session = _Session(transport)
     mcu = session.identify()
     state = session.status()
+    on_event("status", mcu=".".join(f"{v:02X}" for v in mcu), **state)
     # The gallery gates on the print state; HomePresenter handles device state
     # 1 as a print already in progress and 10 as a competing Huawei Share job.
     if state["device"] not in (0, 2, 3) or state["print"] != 0:
@@ -209,6 +240,7 @@ def print_photo(transport, jpeg, *, progress=None):
     else:
         raise ProtocolError("Printer stayed busy when starting the upload")
 
+    on_event("uploading", image_index=index)
     progress(f"Uploading {len(jpeg)} bytes")
     for offset in range(0, len(jpeg), CHUNK_SIZE):
         chunk = jpeg[offset:offset + CHUNK_SIZE]
@@ -218,15 +250,19 @@ def print_photo(transport, jpeg, *, progress=None):
         if last or mcu < (0, 0x1B, 0):
             session.receive_reply(8, 0)
 
+    on_event("uploaded")
     digest = hashlib.sha256(jpeg).digest()
     session.expect(0, index)
     session.command(8, 1, struct.pack("<BHH", 0, index, len(digest)) + digest)
     session.wait_event(30.0)
+    on_event("verified")
     if session.battery() <= 1:
         raise ProtocolError("Battery too low to print")
     progress("Printer verified the photo. Starting one print.")
 
     session.expect(1, index)
+    # Persist this boundary before attempting the non-idempotent command.
+    on_event("submitting")
     try:
         session.command(4, 0, struct.pack("<H", index))
         session.wait_event(PRINT_TIMEOUT)
@@ -236,3 +272,4 @@ def print_photo(transport, jpeg, *, progress=None):
         raise ProtocolError(
             f"Print completion is unknown: {exc}. Check the printer before sending another copy."
         ) from exc
+    on_event("confirmed")

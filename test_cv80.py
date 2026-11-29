@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import os
 import random
 import runpy
@@ -12,8 +13,10 @@ import sys
 import tempfile
 import unittest
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import patch
 
 from cv80_protocol import ProtocolError, print_photo, status
@@ -123,11 +126,20 @@ class ScriptedPrinter:
 PHOTO = b"\xff\xd8" + bytes(range(256)) * 10 + b"\xff\xd9"
 
 
-class CLITests(unittest.TestCase):
+class IsolatedSettings:
+    def enter_settings(self, directory):
+        env = patch.dict(os.environ, {"CV80_PROFILE_DIR": str(directory / "packs"),
+                                      "CV80_HISTORY_DIR": str(directory / "history")})
+        env.start()
+        self.addCleanup(env.stop)
+
+
+class CLITests(IsolatedSettings, unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.directory = Path(temp.name)
+        self.enter_settings(self.directory)
         self.main = runpy.run_path(str(Path(__file__).with_name("cv80")))["main"]
         self.cli_error = self.main.__globals__["CLIError"]
 
@@ -158,6 +170,29 @@ class CLITests(unittest.TestCase):
             self.main()
         self.assertEqual(error.exception.code, 2)
 
+    def test_concurrent_render_recipes_pair_each_digest_with_its_own_settings(self):
+        destination = self.main.__globals__["render_destination"]
+        jpeg = self.directory / "out.jpg"
+        recipe = self.directory / "recipe.json"
+        barrier = Barrier(2)
+
+        def render(preset):
+            with destination(jpeg, recipe, [], preset=preset, pack=None, layout="diptych") as staged:
+                self.assertNotEqual(staged, jpeg)
+                staged.write_bytes(preset.encode())
+                barrier.wait(timeout=5)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(render, ["standard", "photo"]))
+        metadata = json.loads(recipe.read_bytes())
+        self.assertEqual(metadata["sha256"], hashlib.sha256(jpeg.read_bytes()).hexdigest())
+        self.assertEqual(metadata["preset"], jpeg.read_text())
+        before = jpeg.read_bytes(), recipe.read_bytes()
+        with self.assertRaises(ValueError), destination(jpeg, recipe, [], preset="bw", pack=None, layout="photo") as staged:
+            staged.write_bytes(b"incomplete")
+            raise ValueError("render failed")
+        self.assertEqual((jpeg.read_bytes(), recipe.read_bytes()), before)
+
     def test_missing_toolchain_shows_install_command(self):
         with patch.object(sys, "platform", "darwin"), patch.dict(self.main.__globals__, {"BUILD": self.directory}), \
                 patch.object(subprocess, "run", side_effect=FileNotFoundError), redirect_stderr(io.StringIO()), \
@@ -165,7 +200,7 @@ class CLITests(unittest.TestCase):
             self.main.__globals__["native_tool"]("platform/image/prepare.swift")
 
 
-class PrintTests(unittest.TestCase):
+class PrintTests(IsolatedSettings, unittest.TestCase):
     def test_matches_android_request_serializer(self):
         # Vectors produced independently by the APK's request serializer using
         # the same client label and six test bytes in place of a full-size photo.
@@ -254,6 +289,7 @@ class PrintTests(unittest.TestCase):
         build = main.__globals__["native_tool"]
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
+            self.enter_settings(directory)
             peer = directory / "peer"
             peer.write_text("#!/bin/sh\n"
                             f"exec {shlex.quote(sys.executable)} {shlex.quote(str(root / 'test_cv80.py'))} --peer\n")
@@ -324,11 +360,12 @@ class DecodedRaster:
 
 
 @unittest.skipUnless(sys.platform == "darwin", "requires macOS ImageIO and sips")
-class PresetTests(unittest.TestCase):
+class PresetTests(IsolatedSettings, unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.directory = Path(temp.name)
+        self.enter_settings(self.directory)
         self.main = runpy.run_path(str(Path(__file__).with_name("cv80")))["main"]
 
     def cli(self, *args):

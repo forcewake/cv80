@@ -28,3 +28,9 @@ The gallery path uses a JPEG of at most 1,153,433 bytes. The Mac prepares a 1056
 Both `EE/00` and `EE/01` contain the image index in the first two payload bytes. A result of zero means success. A timeout after sending `04/00` leaves the physical outcome unknown. Check the printer before submitting another copy.
 
 The `06/03` observation came from consecutive upload sessions with both transfer lengths at zero and retained indices advancing from 2 to 3. This sequence can advance before a sheet prints. A separate read-only command, `06/04`, returns the lifetime printed-sheet count as a 32-bit value. The implementation scopes the retained-index behavior to the observed MCU version. [Driver implementation](../cv80_protocol.py)
+
+## Optional telemetry and receipts
+
+On MCU `00.73.00`, `status --details` also requests `06/02` (signed byte, temperature in °C), `06/04` (unsigned 32-bit little-endian lifetime sheet count) and `06/05` (a signed paper-type code). The paper-type code carries no pack identity or remaining-sheet count. On other MCU versions the client returns null for these fields and explains why in `unavailable`. The basic battery value is a device level. [Status implementation](../cv80_protocol.py)
+
+The Mac writes a local receipt before connection and records the submitting stage before writing `04/00`. If the process exits or the connection drops after submission, the receipt can have the outcome `unknown`. Inspect the physical result before another submission. With `print --measure`, a confirmed print triggers one extra read of the available telemetry. The print outcome stays confirmed if this optional read fails. [Receipt implementation](../cv80_jobs.py)
