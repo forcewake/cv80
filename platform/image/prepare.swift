@@ -383,6 +383,7 @@ func drawCaption(_ text: String, in rect: CGRect, context: CGContext) throws {
 
 struct QRCode {
     let width: Int
+    let rowBytes: Int
     let border: Int
     let modules: [UInt8]
 
@@ -396,12 +397,12 @@ struct QRCode {
             throw ImageError("Cannot encode this URL as a QR code. Try a shorter link.")
         }
         width = Int(code.extent.width)
-        var pixels = [UInt8](repeating: 255, count: width * width)
-        // A QR mask is only a few modules wide and must also render on a Mac without a GPU.
-        let context = CIContext(options: [.useSoftwareRenderer: true])
-        context.render(code, toBitmap: &pixels, rowBytes: width, bounds: code.extent, format: .L8, colorSpace: nil)
+        // Core Image on macOS 15 can leave an L8 buffer untouched when its rows are unaligned.
+        let stride = ((width + 63) / 64) * 64
+        rowBytes = stride
+        var pixels = [UInt8](repeating: 255, count: stride * width)
+        CIContext().render(code, toBitmap: &pixels, rowBytes: stride, bounds: code.extent, format: .L8, colorSpace: nil)
         // Core Image includes a border. Locate the first finder corner to measure it.
-        let stride = width
         guard let margin = (0..<width / 2).first(where: { pixels[$0 * stride + $0] < 128 }) else {
             throw ImageError("The QR generator returned an empty symbol.")
         }
@@ -423,7 +424,7 @@ struct QRCode {
         context.setFillColor(gray: 0, alpha: 1)
         for row in 0..<side {
             let y1 = (top - CGFloat(row + 4) * stepY).rounded(), y2 = (top - CGFloat(row + 5) * stepY).rounded()
-            for col in 0..<side where modules[(row + border) * width + col + border] < 128 {
+            for col in 0..<side where modules[(row + border) * rowBytes + col + border] < 128 {
                 let x1 = (left + CGFloat(col + 4) * stepX).rounded(), x2 = (left + CGFloat(col + 5) * stepX).rounded()
                 context.fill(CGRect(x: x1, y: y2, width: x2 - x1, height: y1 - y2))
             }
