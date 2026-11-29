@@ -397,7 +397,9 @@ struct QRCode {
         }
         width = Int(code.extent.width)
         var pixels = [UInt8](repeating: 255, count: width * width)
-        CIContext().render(code, toBitmap: &pixels, rowBytes: width, bounds: code.extent, format: .L8, colorSpace: nil)
+        // A QR mask is only a few modules wide and must also render on a Mac without a GPU.
+        let context = CIContext(options: [.useSoftwareRenderer: true])
+        context.render(code, toBitmap: &pixels, rowBytes: width, bounds: code.extent, format: .L8, colorSpace: nil)
         // Core Image includes a border. Locate the first finder corner to measure it.
         let stride = width
         guard let margin = (0..<width / 2).first(where: { pixels[$0 * stride + $0] < 128 }) else {
