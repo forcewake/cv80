@@ -1,0 +1,18 @@
+.build/
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv/
+
+# Local photo workspace and earlier printer-specific test cards.
+/photos/
+/cv80-test.png
+/cv80-photo-comparison.jpg
+/cv80-preview.jpg
+
+# Local copies of vendor apps and Bluetooth captures.
+*.apk
+*.pklg
+*.pcap
+*.pcapng
+*.btsnoop

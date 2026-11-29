@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Print one photograph on a paired Huawei CV80 from macOS."""
+
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import plistlib
+import re
+import select
+import subprocess
+import sys
+import tempfile
+import time
+
+import cv80_protocol
+
+
+ROOT = Path(__file__).resolve().parent
+BUILD = ROOT / ".build"
+
+
+class CLIError(Exception):
+    pass
+
+
+def native_tool(relative_path):
+    if sys.platform != "darwin":
+        raise CLIError("This command requires macOS.")
+    source = ROOT / relative_path
+    bluetooth = source.parent.name == "macos"
+    purpose = {
+        "CFBundleIdentifier": "local.cv80." + source.stem,
+        "CFBundleName": "CV80 " + source.stem,
+        "NSBluetoothAlwaysUsageDescription": "Connect to your paired CV80 photo printer.",
+    }
+    info = plistlib.dumps(purpose) if bluetooth else b""
+    digest = hashlib.sha256(source.read_bytes() + info + platform.release().encode()
+                            + platform.machine().encode()).hexdigest()[:12]
+    BUILD.mkdir(exist_ok=True)
+    target = BUILD / (source.stem + "-" + digest)
+    if target.is_file():
+        return target
+    with tempfile.TemporaryDirectory(dir=BUILD) as staging:
+        compiled = Path(staging) / source.stem
+        args = ["xcrun", "swiftc", "-O", str(source), "-o", str(compiled)]
+        if bluetooth:
+            metadata = Path(staging) / "Info.plist"
+            metadata.write_bytes(info)
+            for flag in ("-sectcreate", "__TEXT", "__info_plist", str(metadata)):
+                args.extend(["-Xlinker", flag])
+        print("Building " + source.stem + " for this Mac…", file=sys.stderr)
+        try:
+            result = subprocess.run(args)
+        except FileNotFoundError as exc:
+            raise CLIError("xcrun is missing. Install Xcode Command Line Tools with 'xcode-select --install'.") from exc
+        if result.returncode:
+            raise CLIError("Swift build failed. Check 'xcrun --find swiftc'. "
+                           "To install Xcode Command Line Tools, run 'xcode-select --install'.")
+        os.replace(compiled, target)
+    return target
+
+
+def list_devices(*flags):
+    tool = native_tool("platform/macos/discover.swift")
+    result = subprocess.run([tool, *flags], stdout=subprocess.PIPE, timeout=60)
+    if result.returncode:
+        raise CLIError("Bluetooth discovery failed.")
+    return json.loads(result.stdout)
+
+
+def bluetooth_address(value):
+    normalized = value.replace("-", ":").upper()
+    if not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", normalized):
+        raise argparse.ArgumentTypeError("expected a Bluetooth address such as 01:23:45:67:89:AB")
+    return normalized
+
+
+def select_address(address):
+    if address:
+        return address
+    devices = [item for item in list_devices() if item["paired"]]
+    if not devices:
+        raise CLIError("No paired CV80 found. Turn it on and pair it in System Settings → Bluetooth. "
+                       "Use './cv80 devices --scan --all' to find unnamed or renamed devices, "
+                       "then choose the printer with --address.")
+    if len(devices) > 1:
+        raise CLIError("More than one CV80 is paired. Choose --address from './cv80 devices'.")
+    return devices[0]["address"]
+
+
+def wait_fd(fd, writable, deadline):
+    remaining = deadline - time.monotonic()
+    if remaining > 0:
+        readers, writers, _ = select.select([] if writable else [fd], [fd] if writable else [], [], remaining)
+        if readers or writers:
+            return
+    raise TimeoutError("Timed out waiting for the CV80 Bluetooth connection.")
+
+
+class PipeTransport:
+    def __init__(self, process):
+        self.reader = process.stdout.fileno()
+        self.writer = process.stdin.fileno()
+        os.set_blocking(self.writer, False)
+
+    def read_exact(self, size, timeout):
+        deadline = time.monotonic() + timeout
+        data = bytearray()
+        while len(data) < size:
+            wait_fd(self.reader, False, deadline)
+            chunk = os.read(self.reader, size - len(data))
+            if not chunk:
+                raise EOFError("The Bluetooth connection closed.")
+            data.extend(chunk)
+        return bytes(data)
+
+    def write(self, data):
+        deadline = time.monotonic() + 15
+        view = memoryview(data)
+        while view:
+            wait_fd(self.writer, True, deadline)
+            try:
+                written = os.write(self.writer, view)
+            except BlockingIOError:
+                continue
+            view = view[written:]
+
+
+@contextlib.contextmanager
+def session(address):
+    tool = native_tool("platform/macos/spp.swift")
+    import fcntl  # Only available on Unix, and only used by the macOS transport.
+
+    lock = BUILD / ("printer-" + address.replace(":", "") + ".lock")
+    with lock.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise CLIError("Another CV80 command is using this printer.") from exc
+        process = subprocess.Popen([tool, address], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, bufsize=0)
+        try:
+            # Only pass protocol bytes after the helper has opened the SDP-selected channel.
+            deadline = time.monotonic() + 55
+            line = bytearray()
+            while True:
+                wait_fd(process.stderr.fileno(), False, deadline)
+                char = os.read(process.stderr.fileno(), 1)
+                if not char:
+                    raise CLIError("Could not open the CV80 Bluetooth serial port.")
+                if char != b"\n":
+                    line.extend(char)
+                    continue
+                if line.strip() == b"READY":
+                    break
+                print(line.decode(errors="replace"), file=sys.stderr)
+                line.clear()
+            yield PipeTransport(process)
+        finally:
+            process.stdin.close()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            diagnostics = process.stderr.read().decode(errors="replace").strip()
+            if diagnostics:
+                print(diagnostics, file=sys.stderr)
+            process.stdout.close()
+            process.stderr.close()
+
+
+def prepare(source, destination, preset="photo"):
+    if not source.is_file():
+        raise CLIError("Input image is missing or is not a regular file: " + str(source))
+    if destination.exists() and source.samefile(destination):
+        raise CLIError("Choose a different output path to keep the source image.")
+    if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+        raise CLIError("Choose a regular file as the output path: " + str(destination))
+    if not destination.parent.is_dir():
+        raise CLIError("Output directory does not exist: " + str(destination.parent))
+    tool = native_tool("platform/image/prepare.swift")
+    if subprocess.run([tool, source, destination, preset], timeout=90).returncode:
+        raise CLIError("Could not prepare the photo.")
+
+
+def read_prepared(source):
+    if not source.is_file():
+        raise CLIError("Input image is missing or is not a regular file: " + str(source))
+    with source.open("rb") as stream:
+        jpeg = stream.read(cv80_protocol.MAX_JPEG_SIZE + 1)
+    if len(jpeg) > cv80_protocol.MAX_JPEG_SIZE:
+        raise CLIError(f"Prepared JPEG exceeds the {cv80_protocol.MAX_JPEG_SIZE:,}-byte limit.")
+    tool = native_tool("platform/image/prepare.swift")
+    result = subprocess.run([tool, "--validate-prepared"], input=jpeg, stderr=subprocess.PIPE, timeout=90)
+    if result.returncode:
+        raise CLIError(result.stderr.decode(errors="replace").strip() or "Could not validate the prepared JPEG.")
+    return jpeg
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    devices = sub.add_parser("devices", help="list nearby or paired printers as JSON")
+    devices.add_argument("--scan", action="store_true", help="also discover nearby printers")
+    devices.add_argument("--refresh", action="store_true", help="refresh Bluetooth services for paired printers")
+    devices.add_argument("--all", action="store_true", help="include other device names (e.g. a renamed printer)")
+    preview = sub.add_parser("prepare", help="preview the JPEG that would be sent, without using Bluetooth")
+    preview.add_argument("image", type=Path)
+    preview.add_argument("output", type=Path)
+    status = sub.add_parser("status", help="connect and query the printer without submitting a job")
+    photo = sub.add_parser("print", help="prepare an image and print one copy")
+    photo.add_argument("image", type=Path)
+    print_mode = photo.add_mutually_exclusive_group()
+    print_mode.add_argument("--prepared", action="store_true", help="validate and send a print-size JPEG byte-for-byte")
+    for command in (preview, print_mode):
+        command.add_argument("--preset", choices=("photo", "standard", "bw", "compare"),
+                             help="photo shadow lift and sharpening (default), standard conversion, "
+                                  "neutral black and white, or a one-sheet A/B comparison with control patches")
+    for command in (status, photo):
+        command.add_argument("--address", type=bluetooth_address, help="paired printer's Classic Bluetooth address")
+    args = parser.parse_args()
+    if args.command == "devices":
+        if args.all and args.refresh:
+            parser.error("--refresh requires the printer name filter. Remove --all.")
+        flags = [flag for flag in ("--scan", "--refresh", "--all") if getattr(args, flag[2:])]
+        print(json.dumps(list_devices(*flags), ensure_ascii=False, indent=2))
+    elif args.command == "prepare":
+        prepare(args.image, args.output, args.preset or "photo")
+    elif args.command == "status":
+        with session(select_address(args.address)) as link:
+            print(json.dumps(cv80_protocol.status(link), ensure_ascii=False, indent=2))
+    else:
+        if args.prepared:
+            jpeg = read_prepared(args.image)
+        else:
+            with tempfile.TemporaryDirectory(prefix="cv80-job-") as temp:
+                output = Path(temp) / "photo.jpg"
+                prepare(args.image, output, args.preset or "photo")
+                jpeg = output.read_bytes()
+        with session(select_address(args.address)) as link:
+            cv80_protocol.print_photo(link, jpeg, progress=lambda msg: print(msg, file=sys.stderr))
+        print("CV80 reported that printing finished.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("Interrupted. Check the printer before sending the same photo again.")
+    except (CLIError, OSError, EOFError, cv80_protocol.ProtocolError, subprocess.TimeoutExpired) as exc:
+        sys.exit(str(exc))
