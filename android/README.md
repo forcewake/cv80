@@ -4,7 +4,7 @@ Share a photo from Gallery to **CV80 Pocket** to preview and print one sticker f
 
 ## Build and install
 
-Open the `android` folder in Android Studio, or install JDK 17 or 21, Android SDK Platform 36, Build Tools 35.0.0 and Platform Tools. Set `ANDROID_HOME` to your SDK directory. From the repository root run:
+Open the `android` folder in Android Studio, or install JDK 17 or 21, Android SDK Platform 36, Build Tools 35.0.0 and Platform Tools. Set `ANDROID_HOME` to your SDK directory. Run these commands from the repository root.
 
 ```sh
 cd android
@@ -31,7 +31,7 @@ Tap the current processing mode to change it. The preview shows the JPEG for the
 
 ## Bring a paper pack from the Mac
 
-Export an existing pack from the repository root, using its name:
+From the repository root, export the pack by name.
 
 ```sh
 ./cv80 profile export "Autumn" autumn.json
@@ -49,12 +49,12 @@ The app verifies the uploaded JPEG’s SHA-256 before sending one print command.
 
 ## Verification
 
-The JVM tests compare all bytes of the nine reference requests, both firmware chunk-acknowledgement modes, retained image IDs on MCU 00.73.00, low battery, missing or wrong completion, and paper-profile RGB/B&W behavior. Android instrumentation tests cover Gallery sharing, previews, exact prepared bytes, all eight EXIF orientations, and pack import, selection and removal. Run them with an Android emulator selected in Android Studio or with a single emulator connected:
+The JVM tests compare all bytes of the nine reference requests, the Mac preset B pixel fixtures, both firmware chunk-acknowledgement modes, retained image IDs on MCU 00.73.00, low battery, missing or wrong completion, and paper-profile RGB/B&W behavior. Android instrumentation tests cover Gallery sharing, previews, exact prepared bytes, all eight EXIF orientations, oversized JPEG re-encoding, and pack import, selection and removal. Run them with an emulator selected in Android Studio or with a single emulator connected.
 
 ```sh
 ./gradlew connectedDebugAndroidTest
 ```
 
-The debug APK and image flows were tested on an Android 16 (API 36) emulator. Physical RFCOMM printing is verified with the Mac client. An end-to-end print from an Honor or Android handset is still unverified.
+The debug APK passed the image tests on an Android 16 (API 36) emulator. The system file picker opened the bundled calibration sheet in unchanged mode. A stripped test image without DocumentsUI opened the alternate system photo picker. Physical RFCOMM printing is verified with the Mac client. An end-to-end print from an Honor or Android handset is still unverified.
 
 The application code uses the [project MIT license](../LICENSE). The generated Gradle wrapper JAR and launcher scripts are distributed under the [Apache License 2.0](gradle/wrapper/LICENSE) with the [upstream notice](gradle/wrapper/NOTICE).
