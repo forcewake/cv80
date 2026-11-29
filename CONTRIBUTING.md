@@ -18,6 +18,16 @@ Include the macOS version, command, preset and exact error message. For a device
 
 ## Changing the driver
 
+| To change | Start here |
+| --- | --- |
+| A command, its arguments or print submission | [CLI](cv80_cli/cli.py) |
+| Pairing, Swift helper builds or the per-printer lock | [macOS Bluetooth and process code](cv80_cli/macos.py) |
+| Prepared JPEGs, sheets and matching recipes | [Python rendering code](cv80_cli/rendering.py) and [Swift image processing](platform/image/prepare.swift) |
+| Bluetooth messages, paper packs or print history | [Protocol](cv80_protocol.py), [profiles](cv80_profiles.py) and [receipts](cv80_jobs.py) |
+| A simulated printer response | [Scripted printer](tests/printer.py) and [protocol tests](tests/test_protocol.py) |
+
+Run a single suite with its module name, for example `python3 -m unittest -v tests.test_protocol`.
+
 For an image change, show the effect on a synthetic fixture or an image you can share. For a protocol change, include a minimal request and response in hexadecimal and the MCU version that produced them. Add a simulated case when the change affects packet layout, event matching, image processing or submission of a physical job. The packet reference lists the firmware-specific observations. [Protocol notes](docs/protocol.md)
 
 Keep the Android and Mac readers compatible with exported version 1 profiles. Test the neutral profile, an edited colour profile and a monochrome selection when changing the renderer. [Profile format and calibration workflow](docs/paper-profiles.md)

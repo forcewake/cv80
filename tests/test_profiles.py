@@ -1,43 +1,24 @@
 """Public paper calibration and receipt workflows, using a simulated printer."""
 
-import io
 import json
 import os
-import runpy
 import subprocess
 import sys
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext, redirect_stdout
-from pathlib import Path
+from contextlib import nullcontext
 from unittest.mock import patch
 
 import cv80_profiles as packs
+from cv80_cli import CLIError, macos, rendering
 from cv80_jobs import read_history
-from test_cv80 import DecodedRaster, gray_png
-from test_jobs import DetailPrinter
+from tests import ROOT
+from tests.cli_case import CLITestCase
+from tests.printer import DetailPrinter
+from tests.raster import DecodedRaster, gray_png
 
 
-class ProfileTests(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        env = patch.dict(
-            os.environ,
-            {"CV80_PROFILE_DIR": str(self.root / "packs"), "CV80_HISTORY_DIR": str(self.root / "history")},
-        )
-        env.start()
-        self.addCleanup(env.stop)
-        self.main = runpy.run_path(str(Path(__file__).with_name("cv80")))["main"]
-
-    def cli(self, *args):
-        out = io.StringIO()
-        with patch.object(sys, "argv", ["cv80", *map(str, args)]), redirect_stdout(out):
-            self.main()
-        return out.getvalue()
-
+class ProfileTests(CLITestCase):
     def test_registry_export_import_and_bounds(self):
         self.cli("profile", "create", "Пачка 1")
         self.cli("profile", "set", "Пачка 1", "--midtones=7,2,-9", "--bw-cell", "C3", "--saturation", "82")
@@ -48,10 +29,10 @@ class ProfileTests(unittest.TestCase):
             self.cli("profile", "set", "Пачка 1", "--saturation", 200)
         self.assertEqual(packs.selected(), profile)
         self.assertIsNone(packs.selected("none"))
-        path = self.root / "one.json"
+        path = self.directory / "one.json"
         self.cli("profile", "export", "Пачка 1", path)
         self.cli("profile", "use", "none")
-        with patch.dict(os.environ, {"CV80_PROFILE_DIR": str(self.root / "different")}):
+        with patch.dict(os.environ, {"CV80_PROFILE_DIR": str(self.directory / "different")}):
             self.cli("profile", "import", path)
             self.assertEqual(packs.selected("Пачка 1"), profile)
             self.assertIsNone(packs.selected())
@@ -63,21 +44,20 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(packs.selected()["saturation"], 99)
 
     def test_nonregular_input_and_incomplete_chart_are_rejected(self):
-        pipe = self.root / "input.json"
+        pipe = self.directory / "input.json"
         os.mkfifo(pipe)
         with self.assertRaisesRegex(packs.ProfileError, "regular file"):
             self.cli("profile", "import", pipe)
-        chart = self.root / "chart.jpg"
+        chart = self.directory / "chart.jpg"
         chart.write_bytes(b"\xff\xd8\xff\xfe\xff\xff" + packs.CHART_TAG)
         with self.assertRaisesRegex(packs.ProfileError, "Truncated"):
             packs.load_chart(chart)
 
     def test_concurrent_named_packs_survive(self):
-        exe = str(Path(__file__).with_name("cv80").resolve())
-
         def create(i):
             subprocess.run(
-                [sys.executable, exe, "profile", "create", f"Pack {i}"], stdout=subprocess.DEVNULL, check=True
+                [ROOT / "cv80", "profile", "create", f"Pack {i}"],
+                cwd=self.directory, stdout=subprocess.DEVNULL, check=True,
             )
 
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -86,7 +66,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_chart_pick_requires_original_pack_state(self):
         self.cli("profile", "create", "Test")
-        chart = self.root / "proof.jpg"
+        chart = self.directory / "proof.jpg"
         base = packs.selected("Test")
         recipe = {"base": base, "zone": "midtones", "step": 6}
         chart.write_bytes(packs.chart_metadata(b"\xff\xd8\xff\xd9", recipe))
@@ -99,7 +79,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(packs.selected("Test")["saturation"], 88)
 
     def test_published_chart_picks_reproduce_exported_profiles(self):
-        sample = Path(__file__).parent / "examples" / "paper-calibration"
+        sample = ROOT / "examples" / "paper-calibration"
         runs = {
             "pack-1": [("midtones-step6", "C3")],
             "pack-2": [("midtones-step6", "A3"), ("midtones-step16", "A3"), ("highlights-step16", "A3")],
@@ -119,11 +99,11 @@ class ProfileTests(unittest.TestCase):
         self.cli("profile", "set", "Check", "--midtones=8,2,-8", "--saturation", 115)
         for zone in ("midtones", "color", "bw"):
             with self.subTest(zone=zone):
-                chart = self.root / (zone + ".jpg")
+                chart = self.directory / (zone + ".jpg")
                 self.cli("profile", "chart", "Check", chart, "--zone", zone)
                 recipe = packs.load_chart(chart)
                 self.assertEqual(recipe["base"], packs.selected("Check"))
-                data = self.main.__globals__["read_prepared"](chart)
+                data = rendering.read_prepared(chart)
                 self.assertEqual(data, chart.read_bytes())
                 if zone != "bw":
                     raster = DecodedRaster(chart)
@@ -141,7 +121,7 @@ class ProfileTests(unittest.TestCase):
         self.cli("profile", "create", "Work pack")
         self.cli("profile", "set", "Work pack", "--midtones=8,0,-8")
         self.cli("profile", "use", "Work pack")
-        source, dest, recipe = [self.root / name for name in ("in.png", "out.jpg", "recipe.json")]
+        source, dest, recipe = [self.directory / name for name in ("in.png", "out.jpg", "recipe.json")]
         gray_png(source, 24, 32, lambda x, y: 128)
         self.cli("prepare", source, dest, "--preset", "standard", "--recipe", recipe)
         r, g, b = DecodedRaster(dest).rgb(400, 400)
@@ -150,7 +130,7 @@ class ProfileTests(unittest.TestCase):
         self.cli("profile", "use", "none")
         peer = DetailPrinter()
         peer.transfer_state = bytes(16)
-        with patch.dict(self.main.__globals__, {"session": lambda addr: nullcontext(peer)}):
+        with patch.object(macos, "session", return_value=nullcontext(peer)):
             self.cli(
                 "print", "--address", "00:00:00:00:00:00", "--prepared", dest, "--recipe", recipe, "--measure"
             )
@@ -165,8 +145,6 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(row["telemetry"]["paper_profile"], data["profile"])
         data["sha256"] = "f" * 64
         recipe.write_text(json.dumps(data))
-        with (
-            patch.dict(self.main.__globals__, {"select_address": self.fail}),
-            self.assertRaisesRegex(self.main.__globals__["CLIError"], "does not match"),
-        ):
-            self.cli("print", "--prepared", dest, "--recipe", recipe)
+        with patch.object(macos, "select_address", self.fail):
+            with self.assertRaisesRegex(CLIError, "does not match"):
+                self.cli("print", "--prepared", dest, "--recipe", recipe)

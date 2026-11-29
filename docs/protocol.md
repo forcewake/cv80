@@ -2,7 +2,7 @@
 
 The Mac opens the Bluetooth Classic Serial Port Profile on a paired CV80. It discovers the RFCOMM channel through SDP service UUID `00001101-0000-1000-8000-00805F9B34FB`. Pairing can require a one-second press of the printer's power button. [Huawei CV80 user guide](https://fcc.report/FCC-ID/QISCV80/4048079.pdf)
 
-The exchange below was reconstructed from the normal photo-print path in Huawei Printer for Android 1.0.0.127. A CV80 reporting MCU `00.73.00` completed physical prints from the Mac client. Earlier firmware branches have simulator coverage. The test suite includes wire examples checked against the Android request serializer. [Protocol tests](../test_cv80.py)
+The exchange below was reconstructed from the normal photo-print path in Huawei Printer for Android 1.0.0.127. A CV80 reporting MCU `00.73.00` completed physical prints from the Mac client. Earlier firmware branches have simulator coverage. The test suite includes wire examples checked against the Android request serializer. [Protocol tests](../tests/test_protocol.py)
 
 ## Framing
 

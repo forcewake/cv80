@@ -20,12 +20,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           python3 - <<'PY'
-          import runpy
           from pathlib import Path
+          from cv80_cli.macos import native_tool
 
-          build = runpy.run_path("cv80")["native_tool"]
           for path in sorted(Path("platform").glob("*/*.swift")):
-              print(build(str(path)))
+              print(native_tool(str(path)))
           PY
       - name: Run tests with a simulated printer
         run: python3 -m unittest -v

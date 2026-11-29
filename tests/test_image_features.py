@@ -1,22 +1,21 @@
 """Offline checks for the macOS photo renderer and the JPEGs it produces."""
 
 import json
-from pathlib import Path
-import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-from test_cv80 import DecodedRaster, gray_png, write_png
+from cv80_cli import macos
+from tests.raster import DecodedRaster, gray_png, write_png
 
 
 @unittest.skipUnless(sys.platform == "darwin", "requires macOS ImageIO, Core Image and Vision")
 class ImageFeatureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cli = runpy.run_path(str(Path(__file__).with_name("cv80")))
-        cls.tool = cli["native_tool"]("platform/image/prepare.swift")
+        cls.tool = macos.native_tool("platform/image/prepare.swift")
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -28,8 +27,9 @@ class ImageFeatureTests(unittest.TestCase):
         self.link = "https://example.org/sun"
 
     def run_tool(self, *args, check=True):
+        # Let unittest/CI show native diagnostics when a valid render unexpectedly fails.
         return subprocess.run([self.tool, *map(str, args)], stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, text=True, check=check)
+                              stderr=None if check else subprocess.PIPE, text=True, check=check)
 
     def photo(self, *options):
         self.run_tool(self.input, self.output, *options)
@@ -153,7 +153,7 @@ for row in 0..<count {
 }
 """
         scan = subprocess.run(["xcrun", "swift", "-", self.output, str(fractions)], input=swift,
-                              capture_output=True, text=True, check=True)
+                              stdout=subprocess.PIPE, text=True, check=True)
         self.assertEqual(scan.stdout.splitlines(), [self.link] * fractions)
 
     def test_qr_photo_and_three_physical_sizes(self):

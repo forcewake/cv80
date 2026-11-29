@@ -1,15 +1,13 @@
 import json
-from pathlib import Path
 import plistlib
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from cv80_finder import BUNDLE_ID, install
-
-
-ROOT = Path(__file__).resolve().parent
+from tests import ROOT
 
 
 class FinderWorkflowTests(unittest.TestCase):

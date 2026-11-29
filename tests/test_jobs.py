@@ -1,10 +1,9 @@
-"""Receipts and optional read-only telemetry exercised without Bluetooth."""
+"""Receipt persistence, recovery and privacy with a scripted printer."""
 
 import hashlib
 import json
 import os
 import stat
-import struct
 import subprocess
 import sys
 import tempfile
@@ -14,8 +13,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cv80_jobs import JournalError, read_history, record_job
-from cv80_protocol import ProtocolError, print_photo, status
-from test_cv80 import PHOTO, ScriptedPrinter, response
+from cv80_protocol import ProtocolError, print_photo
+from tests import ROOT
+from tests.printer import PHOTO, ScriptedPrinter
 
 
 class ReceiptTests(unittest.TestCase):
@@ -85,7 +85,7 @@ class ReceiptTests(unittest.TestCase):
                     "        job.event(stage)\n"
                     "        if stage == sys.argv[1]: os._exit(23)\n"
                 )
-                result = subprocess.run([sys.executable, "-c", script, last_stage], cwd=Path(__file__).parent)
+                result = subprocess.run([sys.executable, "-c", script, last_stage], cwd=ROOT)
                 self.assertEqual(result.returncode, 23)
                 row, = read_history(1, outcome=expected)
                 self.assertEqual(row["reason"], "process interrupted")
@@ -103,44 +103,3 @@ class ReceiptTests(unittest.TestCase):
             read_history(0)
         with self.assertRaises(JournalError):
             read_history(outcome="invalid")
-
-
-class DetailPrinter(ScriptedPrinter):
-    def __init__(self, firmware=0x73, optional=None):
-        super().__init__(firmware)
-        self.optional = optional or {2: (0, b"\xfc"), 4: (0, struct.pack("<I", 1227)), 5: (0, b"\x09")}
-
-    def write(self, frame):
-        group, opcode = frame[4:6]
-        if group == 6 and opcode in self.optional:
-            self.commands.append((group, opcode))
-            result, data = self.optional[opcode]
-            if result is not None:
-                self.inbox += response((group, opcode), data, result)
-        else:
-            super().write(frame)
-
-
-class StatusDetailTests(unittest.TestCase):
-    def test_detail_decodes_signed_temperature_sheet_count_and_raw_paper_type(self):
-        printer = DetailPrinter()
-        state = status(printer, details=True)
-        self.assertEqual((state["temperature_c"], state["total_printed"], state["paper_type_code"]), (-4, 1227, 9))
-        self.assertEqual(state["battery_unit"], "level")
-        self.assertEqual(printer.commands[-3:], [(6, 2), (6, 4), (6, 5)])
-        self.assertTrue(all(group in (5, 6) for group, _ in printer.commands))
-
-    def test_default_and_untested_firmware_skip_optional_probes(self):
-        printer = DetailPrinter()
-        self.assertNotIn("temperature_c", status(printer))
-        self.assertNotIn((6, 2), printer.commands)
-        older = DetailPrinter(0x42)
-        self.assertIsNone(status(older, details=True)["temperature_c"])
-        self.assertNotIn((6, 2), older.commands)
-
-    def test_optional_rejections_continue_but_lost_replies_end_probes(self):
-        peer = DetailPrinter(optional={2: (-1, b""), 4: (None, b""), 5: (0, b"")})
-        state = status(peer, details=True)
-        self.assertEqual(state["battery"], 4)
-        self.assertEqual(set(state["unavailable"]), {"temperature_c", "total_printed", "paper_type_code"})
-        self.assertEqual(peer.commands[-2:], [(6, 2), (6, 4)])
