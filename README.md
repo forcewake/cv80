@@ -1,111 +1,106 @@
-# Print to a Huawei CV80 from a Mac or Android
+# Photo printing for the Huawei CV80
 
-[Русская версия](README.ru.md)
+Print a 2 × 3 inch ZINK photo from Finder, the Mac command line or your Android gallery. The app prepares the image locally and sends it straight to the printer over Bluetooth. Each pack of paper can have its own colour profile, which you can carry from Mac to phone.
 
-Print to the Huawei CV80 pocket printer using Bluetooth Classic. On a Mac you can preview a photo in Finder, adjust it for a particular pack of paper, or compose a two-photo or QR card. On Android, CV80 Pocket connects directly to a paired printer. Both clients run locally.
+[Start on Mac](#first-print-on-mac) · [Android](#android) · [Sample prints](#what-fits-on-one-sheet) · [Paper profiles](#calibrate-your-paper) · [Русский](README.ru.md)
 
-## Start on Android
+[![Two scans of the same portrait. The green cast in the curtain on print 223 is much weaker on print 225.](docs/images/window-prints.jpg)](examples/paper-calibration/scans/window-highlights-comparison.jpg)
 
-On Android 8 or later, install CV80 Pocket on a connected phone by running `./gradlew installDebug` in the `android/` directory. The build uses JDK 17 and Android SDK 36. Enable USB debugging on the phone and approve the computer.
+**Same portrait, same paper pack.** On the left, print #223 has a midtone correction. On the right, #225 adds a highlight correction. The folds of the curtain come closer to gray while the shaded cheek barely changes. Some cyan remains in the window. [Charts, scans and the profile behind these prints](examples/paper-calibration/README.md)
 
-Pair the CV80 in the phone’s Bluetooth settings, then open **CV80 Pocket**, tap **Choose photo** or share an image to the app, and select **Choose paired printer**. Preview in colour or B&W, then tap **Print one copy → Print**. To use an exported pack, open **Paper pack → Import JSON**. A print-size JPEG prepared on the Mac opens in **Send prepared unchanged** mode. [Android setup and supported photo workflows](android/README.md)
+## First print on Mac
 
-## Try it offline on a Mac
+Clone or unzip the project and open Terminal in the folder containing `cv80`. You need Python 3.9+ and the Xcode Command Line Tools with Swift 5.7+. If the tools are missing, run `xcode-select --install`.
 
-Download and unzip the project from GitHub’s **Code → Download ZIP** menu, or clone it. In Terminal, open the project folder containing `cv80`. You’ll need a Mac with Python 3.9 or later and Apple’s Xcode Command Line Tools with Swift 5.7 or later. If the compiler is missing, run `xcode-select --install` once.
-
-Start with the included test card. These commands work with the printer switched off.
+**1. Preview a photo with the printer off.** Try the included portrait. This example uses the default `photo` preset and bypasses any active pack. The first run compiles the Swift helpers.
 
 ```sh
-./cv80 prepare examples/test-card.png cv80-preview.jpg --preset standard
+./cv80 prepare examples/paper-calibration/prints/window-source.jpg cv80-preview.jpg \
+  --profile none --recipe cv80-preview.json
 open cv80-preview.jpg
 ```
 
-On first use, the tool builds its Swift helpers in `.build/`. The preview shows the JPEG prepared for printing. You can use the same command with a JPEG, PNG or HEIC photo. The tool applies its orientation, crops it to fill the sheet, and preserves portrait or landscape framing.
+For your own print, replace the source path with a JPEG, PNG or HEIC photo. Omit `--profile none` to use your active paper pack.
 
-For a Finder preview, run `./cv80 finder-install` once. Select one or two images in Finder, Control-click and choose **Quick Actions → Preview on CV80**. One image opens as a photo, two as a diptych. Choose a preset and paper pack, check the framing, then click **Print One Copy** when ready. You can open the same window with `./cv80 finder portrait.heic` or `./cv80 finder first.heic second.heic`. If you move the checkout, run the installer again.
+**2. Pair and load the printer.** Hold the power button for about three seconds, then pair the printer in **System Settings → Bluetooth**. If prompted, press its power button briefly to confirm. Load 2 × 3 inch ZINK paper with the pack’s blue card underneath, printed side down. Run `./cv80 devices` and `./cv80 status`. A print status of `0` means ready. [Printer quick start guide](https://img.mvideo.ru/ins/10021671.pdf)
 
-## Connect and print
-
-1. Hold the printer’s power button for about three seconds. In **System Settings → Bluetooth** on the Mac, connect to the device named `HUAWEI Printer-…` or `HONOR Printer-…`. When pairing for the first time, press the printer’s power button for about one second to confirm. If macOS asks, allow Bluetooth access for the app running the command.
-2. Run `./cv80 devices` to list paired printers, then `./cv80 status` to check the connection. In the JSON output, `print: 0` means ready. Charge the printer if `battery` is 1 or lower.
-3. Load 2 × 3 inch ZINK paper. Place the blue calibration card from the pack underneath the sheets, printed side down. To print **one copy** of the JPEG you just previewed, run the command below. [Huawei quick start guide](https://img.mvideo.ru/ins/10021671.pdf)
+**3. Print one copy of the preview.** The recipe records the preset, paper profile and SHA-256 digest. This command checks that the JPEG matches, sends its exact bytes over Bluetooth Classic and waits for the printer to confirm completion.
 
 ```sh
-./cv80 print --prepared cv80-preview.jpg
+./cv80 print --prepared cv80-preview.jpg --recipe cv80-preview.json
 ```
 
-The `--prepared` option sends the JPEG unchanged. It accepts 1056 × 1664 or 1664 × 1056 pixels, up to 1,153,433 bytes. Choose image adjustments when preparing the JPEG.
+**Prefer Finder?** Run `./cv80 finder-install` once. Select one or two photos, then choose **Quick Actions → Preview on CV80**. Check the crop and paper pack, then click **Print One Copy**. Two selected photos open as a diptych. If you move the project folder, run the installer again.
 
-## Choose a preset
+## Android
 
-Both `prepare` and `print` accept `--preset`. For a regular photo, `./cv80 print portrait.heic` uses the default. Replace `portrait.heic` with your file.
+Build **CV80 Pocket** with JDK 17 and Android SDK 36. For a USB-connected phone running Android 8 or later, enable USB debugging and run `(cd android && ./gradlew installDebug)` from the project folder. Approve the computer on the phone when prompted.
 
-| Preset | Result |
+Pair the printer in the phone’s Bluetooth settings. In Gallery, **Share → CV80 Pocket**, tap **Choose paired printer**, check the preview and tap **Print one copy → Print**. To use a pack from the Mac, choose **Paper pack → Import JSON**. For a chart or photo already prepared on the Mac, choose **Send prepared unchanged**.
+
+Photo sharing and rendering were tested on an Android 16 emulator. Physical printing was verified from a Mac on macOS 26.7.1 with CV80 firmware `00.73.00`. Handset-to-printer verification is still open. [Android build, install and test guide](android/README.md)
+
+## What fits on one sheet
+
+| Two-photo diptych | Amsterdam with a map | The potter’s hands |
+| :---: | :---: | :---: |
+| [<img src="examples/cards/diptych.jpg" width="200" alt="Monochrome diptych with a window portrait above a potter at work">](examples/cards/diptych.jpg) | [<img src="examples/cards/amsterdam-qr.jpg" width="200" alt="A cyclist on a canal bridge above a QR code for a map of Amsterdam">](examples/cards/amsterdam-qr.jpg) | [<img src="examples/paper-calibration/prints/potter-bw.jpg" width="200" alt="Print-ready monochrome study of hands shaping a clay bowl">](examples/paper-calibration/prints/potter-bw.jpg) |
+
+Open any preview for the print-ready JPEG. The QR card links to a map of central Amsterdam. The pink tint in the prepared potter JPEG compensates for this pack’s green cast. The physical print still looks cool in places and shows faint streaks. [Potter print scan](examples/paper-calibration/scans/potter-pack2.jpg)
+
+Make the first two cards from the bundled photos. Both commands write a preview JPEG in the current directory.
+
+```sh
+samples=examples/paper-calibration/prints
+./cv80 sheet diptych pair.jpg "$samples/window-source.jpg" "$samples/potter-source.jpg" \
+  --preset bw --profile none
+./cv80 sheet qr map.jpg "$samples/cyclist-source.jpg" --caption 'After the rain · Amsterdam' \
+  --url 'https://www.openstreetmap.org/#map=14/52.373/4.893' --focus 0.5,0.3 --profile none
+```
+
+For an individual photo, `photo` (preset B) lifts shadow detail and sharpens the resized image. Use `standard` for test graphics, `bw` for monochrome, or `compare` to put A and B on one sheet with gray patches beneath both. The default crop fills the sheet. Use `--fit contain` to keep the whole frame or `--focus X,Y` to move the crop. [A/B preview of the window portrait](examples/paper-calibration/prints/window-preset-comparison.jpg)
+
+<details>
+<summary>Crop coordinates, QR sizes and prepared JPEGs</summary>
+
+- Crop coordinates range from `0,0` at the top left to `1,1` at the bottom right. The centre is `0.5,0.5`.
+- The photo card uses a 20 mm QR code including the white border. To try your link at 12, 16 and 20 mm, run `./cv80 sheet qr-test sizes.jpg --url 'https://example.org'`.
+- `print --prepared` accepts portrait or landscape JPEGs of 1056 × 1664 or 1664 × 1056 pixels, up to 1,153,433 bytes. A prepared JPEG already includes its paper correction.
+
+</details>
+
+## Calibrate your paper
+
+On our second pack, plain gray midtones printed green. Correcting the midtones helped the portrait, and a separate chart helped us tune the bright curtain. Both picks were A3 on their respective step-16 charts. The original JPEG stores that chart’s starting profile and step, so the cell label travels with the chart. [Two packs, five charts and both profile exports](examples/paper-calibration/README.md)
+
+Start a fresh profile for your own pack and print its midtone chart once.
+
+```sh
+./cv80 profile create "My ZINK pack"
+./cv80 profile chart "My ZINK pack" midtones.jpg --zone midtones
+./cv80 print --prepared midtones.jpg
+```
+
+Compare the **five gray patches across the top half** of each cell on paper. B2 shows the current settings. If A3 looks most neutral on *your* sheet, save it using the original chart JPEG. Then make the highlight chart with the new midtones in place.
+
+```sh
+./cv80 profile pick "My ZINK pack" midtones.jpg A3
+./cv80 profile use "My ZINK pack"
+./cv80 profile chart "My ZINK pack" highlights.jpg --zone highlights
+```
+
+The active pack now applies to newly prepared photos. You can also set shadows, saturation and a B&W correction, or export the pack as JSON. [Paper profile guide](docs/paper-profiles.md) · [B&W test sheet](examples/bw-calibration.jpg) · [Blue calibration cards](examples/paper-calibration/cards/README.md)
+
+## When a print looks wrong
+
+| What you see | What to check |
 | --- | --- |
-| `photo` (default) | Gently lifts shadows and lower midtones and sharpens fine details after resizing. |
-| `standard` | Crops and resizes with the image’s original tones. Good for graphics and test cards. |
-| `bw` | Converts to neutral grayscale and lifts dark detail. |
-| `compare` | Places the same crop at print scale in panels A (Стандарт, `standard`) and B (Фото, `photo`). A keeps the standard tones. B includes the selected paper correction. Both panels retain neutral reference patches at RGB levels 48, 128 and 255. |
+| Tint or repeating lines | Compare the prepared JPEG with the paper. Use the [RGB 128 gray sheet](examples/paper-calibration/charts/neutral-gray-128.jpg) to see a tint or banding, or the [colour and fine-line test card](examples/test-card.png) for a broader check. The two paper stocks behaved differently on our printer. [Scans and measurements](examples/paper-calibration/observations.md) |
+| Printer missing or several paired | Run `./cv80 devices --scan --all`. For a specific printer, pass its Bluetooth address to `status` or `print` with `--address`. Charge the printer if the reported battery level is 0 or 1. |
+| Connection lost or only the blue card came out | Check what physically came out before repeating the job. `./cv80 history --limit 5` shows the local receipts. An `unknown` outcome means the printer’s confirmation is missing. |
 
-The default framing fills the paper from the centre. Use `--fit contain` to keep the entire photo on white, or `--focus X,Y` to shift a fill crop toward an edge. Coordinates run from `0,0` at the top left to `1,1` at the bottom right.
+## For scripts and contributors
 
-```sh
-./cv80 prepare group.heic group.jpg --fit contain
-./cv80 prepare cyclist.heic cyclist.jpg --preset bw --focus 0.25,0.5
-```
+`./cv80 --help` lists the commands. `devices`, `status` and `history` produce JSON. Use `status --details` for the available temperature, lifetime sheet count and paper-type code, or add `--measure` to a print for post-print readings. The offline test suite runs against a simulated printer with `python3 -m unittest -v`.
 
-## Two-photo and QR cards
-
-Each command creates one portrait JPEG for preview. A diptych puts the first photo above the second. A QR card prints a picture and an optional caption alongside a code for a web address you supply. Use a link to an existing recording, video or page. The tool embeds the URL locally.
-
-```sh
-./cv80 sheet diptych weekend.jpg bridge.heic canal.heic --caption "Amsterdam in November"
-./cv80 sheet qr story.jpg portrait.heic --url https://example.org/recording --caption "Listen to her story"
-./cv80 sheet qr-test qr-sizes.jpg --url https://example.org/recording
-```
-
-The QR sizing sheet repeats your link at nominal widths of 12, 16 and 20 mm on 50 × 76 mm paper, including the white border. The photo card uses 20 mm. Open the JPEG to preview it. To check actual scanning on your paper, print the sizing sheet once with `./cv80 print --prepared qr-sizes.jpg`.
-
-## Paper packs
-
-If a pack prints gray shadows blue or colours too vividly, make a profile for it. Create a named pack, prepare a chart, then pick the cell you prefer **on paper**. B2 keeps the current shadow settings. Substitute a different cell if it looks better. Prepare each new chart after picking the previous one so it includes your latest settings.
-
-```sh
-./cv80 profile create "November pack"
-./cv80 profile chart "November pack" shadows.jpg --zone shadows
-./cv80 print --prepared shadows.jpg
-./cv80 profile pick "November pack" shadows.jpg B2
-./cv80 profile use "November pack"
-```
-
-You can calibrate shadows, midtones, highlights, colour saturation and black-and-white printing. The active pack applies to future previews and direct prints. Use `--profile none` for a single job, or `./cv80 profile use none` to clear the active selection. [Guide to charts, manual adjustments and sharing profiles](docs/paper-profiles.md) · [Reference images](examples/README.md)
-
-See how the same CV80 printed two packs of 2 × 3 inch paper. On the second pack, correcting midtones reduced a green cast on skin. A separate highlight adjustment brought a backlit curtain closer to gray. The example includes the exact printable charts, both importable profiles, scans of the blue Smart Sheets and the portrait before and after the highlight adjustment. [Paper calibration example](examples/paper-calibration/README.md)
-
-## Print history and measurements
-
-Use `--recipe` with `prepare` or `sheet` to save the JPEG’s SHA-256, preset, layout and paper-profile snapshot. Supply the matching JSON when printing the prepared JPEG so its receipt includes the paper pack’s name and settings. With `--measure`, the Mac requests additional device readings after the printer confirms completion.
-
-```sh
-./cv80 prepare portrait.heic print.jpg --preset bw --recipe print.json
-./cv80 print --prepared print.jpg --recipe print.json --measure
-./cv80 history --limit 5
-./cv80 status --details
-```
-
-`history` reads local receipts, including outcomes such as `confirmed`, `failed` and `unknown`. `status --details` requests temperature, lifetime print count and paper-type code on firmware `00.73.00`. Unavailable fields appear as `null` with a reason. Battery is a device-reported level.
-
-## Troubleshooting
-
-- **Printer missing?** Try `./cv80 devices --scan --all`. This includes nearby devices with unfamiliar names. Pair the printer in System Settings. If the scan reports partial results, `paired` identifies saved pairings and `foundInScan` shows what the scan observed.
-- **Several printers or a renamed printer?** Get its Bluetooth address from `./cv80 devices --all`. Pass that address to `status` or `print` with `--address`.
-- **Print interrupted?** The message `CV80 reported that printing finished` appears when the printer confirms the job. If the connection drops before confirmation, check whether a sheet came out before sending it again.
-- **Colour changes between sheets?** Use the calibration card supplied with each new pack. If colours shift during a run, let the printer cool before the next sheet. [Huawei paper guide](https://consumer.huawei.com/cn/support/content/zh-cn00749431/) · [Print quality guidance](https://consumer.huawei.com/cn/support/content/zh-cn00749440/)
-- **Lines across a print?** Compare the physical sheet with the prepared JPEG. A uniform RGB 128 target makes it easy to see both a tint and repeating lines. Record the stock, line direction and any temperature reading when comparing prints. [Gray target](examples/paper-calibration/charts/neutral-gray-128.jpg) · [Physical results](examples/paper-calibration/observations.md)
-
-## Compatibility and development
-
-The Mac client printed on physical hardware with macOS 26.7.1 and CV80 controller firmware `00.73.00`. The Android app’s photo workflows were tested on an Android 16 emulator. A physical handset-to-printer test is pending. The `mcu` field in `./cv80 status` shows your version. For firmware-specific behaviour and the Bluetooth message format, see the [protocol notes](docs/protocol.md).
-
-Run `python3 -m unittest -v` for the offline test suite. To work on the project, see the [contribution guide](CONTRIBUTING.md), [agent instructions](AGENTS.md) and [MIT license](LICENSE).
+[Bluetooth protocol](docs/protocol.md) · [Contribution guide](CONTRIBUTING.md) · [Instructions for agents](AGENTS.md) · [MIT license](LICENSE)
